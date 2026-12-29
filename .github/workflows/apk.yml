@@ -7,9 +7,12 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    name: Compilar aplicativo Android
+    name: Compilar AIR STRINGS
     runs-on: ubuntu-latest
 
     steps:
@@ -27,17 +30,36 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Preparar projeto web
+      - name: Localizar arquivos do aplicativo
         run: |
+          HTML_FILE=$(find . \
+            -type f \
+            -name "index.html" \
+            -not -path "./.git/*" \
+            -not -path "./node_modules/*" \
+            | head -n 1)
+
+          if [ -z "$HTML_FILE" ]; then
+            echo "ERRO: index.html não encontrado!"
+            echo "Arquivos encontrados:"
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "HTML encontrado em: $HTML_FILE"
+
+          WEB_DIR=$(dirname "$HTML_FILE")
+
           mkdir -p www
-          cp index.html www/
-          cp manifest.webmanifest www/
+          cp -a "$WEB_DIR"/. www/
+
+          test -f www/index.html
 
       - name: Instalar Capacitor
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/android
-          npm install --save-dev @capacitor/cli
+          npm install @capacitor/core@7 @capacitor/android@7
+          npm install --save-dev @capacitor/cli@7
 
       - name: Configurar aplicativo
         run: |
@@ -45,10 +67,7 @@ jobs:
           {
             "appId": "com.airstrings.gesture",
             "appName": "AIR STRINGS",
-            "webDir": "www",
-            "android": {
-              "allowMixedContent": false
-            }
+            "webDir": "www"
           }
           EOF
 
@@ -64,7 +83,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Disponibilizar APK
+      - name: Salvar APK
         uses: actions/upload-artifact@v4
         with:
           name: AIR-STRINGS-APK
