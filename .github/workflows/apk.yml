@@ -1,92 +1,65 @@
-
-name: AIR STRINGS - Gerar APK
-
+name: AIR STRINGS (APK e site)
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
-
+    branches: [main, master]
+  workflow_dispatch:
 permissions:
   contents: read
-
+  pages: write
+  id-token: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
-    name: Compilar AIR STRINGS
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: Conferir o JavaScript
+        run: |
+          node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(m[1])"
+          node --check sw.js
+      - run: npm install
+      - name: Montar o site com o MediaPipe embutido
+        run: |
+          mkdir -p www/vendor
+          cp index.html manifest.webmanifest sw.js icon.svg www/
+          cp -r node_modules/@mediapipe/hands www/vendor/hands
+          sed -i 's#https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/#vendor/hands/#g' www/index.html
+          test -f www/vendor/hands/hands.js
+      - name: Gerar o APK
+        run: |
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>#' $M
+          grep -q android.permission.CAMERA $M
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+          R=android/app/src/main/res
+          rm -rf $R/mipmap-anydpi-v26
+          for s in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            for f in ic_launcher ic_launcher_round; do
+              rsvg-convert -w ${s#*:} -h ${s#*:} icon.svg -o $R/mipmap-${s%:*}/$f.png
+            done
+          done
+          cd android && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v6
         with:
-          node-version: 22
-
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Localizar arquivos do aplicativo
-        run: |
-          HTML_FILE=$(find . \
-            -type f \
-            -name "index.html" \
-            -not -path "./.git/*" \
-            -not -path "./node_modules/*" \
-            | head -n 1)
-
-          if [ -z "$HTML_FILE" ]; then
-            echo "ERRO: index.html não encontrado!"
-            echo "Arquivos encontrados:"
-            find . -maxdepth 4 -type f
-            exit 1
-          fi
-
-          echo "HTML encontrado em: $HTML_FILE"
-
-          WEB_DIR=$(dirname "$HTML_FILE")
-
-          mkdir -p www
-          cp -a "$WEB_DIR"/. www/
-
-          test -f www/index.html
-
-      - name: Instalar Capacitor
-        run: |
-          npm init -y
-          npm install @capacitor/core@7 @capacitor/android@7
-          npm install --save-dev @capacitor/cli@7
-
-      - name: Configurar aplicativo
-        run: |
-          cat > capacitor.config.json <<'EOF'
-          {
-            "appId": "com.airstrings.gesture",
-            "appName": "AIR STRINGS",
-            "webDir": "www"
-          }
-          EOF
-
-      - name: Criar projeto Android
-        run: npx cap add android
-
-      - name: Sincronizar projeto
-        run: npx cap sync android
-
-      - name: Gerar APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Salvar APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: AIR-STRINGS-APK
+          name: AIR-STRINGS-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 30
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: www }
+  site:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
