@@ -22,6 +22,8 @@ jobs:
       ANDROID_USER_HOME: /home/runner/.android
     steps:
       - uses: actions/checkout@v7
+      - name: Extrair o app do zip
+        run: unzip -o AIR_STRINGS_v3.zip
       - uses: actions/setup-node@v7
         with:
           node-version: 22
