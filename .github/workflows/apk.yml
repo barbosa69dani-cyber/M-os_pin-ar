@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Extrair o app do zip
-        run: unzip -o AIR_STRINGS_v3.zip
+        run: unzip -o "$(ls AIR_STRINGS_v*.zip | sort -V | tail -1)"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -37,21 +37,20 @@ jobs:
         run: |
           node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(m[1])"
           node --check sw.js
+          node --check worker.js
 
       - name: Instalar dependências
         run: npm install --no-audit --no-fund
 
-      - name: Montar o site com o MediaPipe embutido
+      - name: Montar o site com o detector embutido
         run: |
-          mkdir -p www/vendor
-          cp index.html manifest.webmanifest sw.js icon.svg www/
-          cp -r node_modules/@mediapipe/hands www/vendor/hands
-          sed -i 's#https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/#vendor/hands/#g' www/index.html
-          test -f www/vendor/hands/hands.js
-          if grep -q 'npm/@mediapipe' www/index.html; then
-            echo "::error::index.html ainda usa o MediaPipe do CDN. Confira a versão no sed."
-            exit 1
-          fi
+          T=www/vendor/tasks
+          P=node_modules/@mediapipe/tasks-vision
+          mkdir -p $T/wasm
+          cp index.html worker.js manifest.webmanifest sw.js icon.svg www/
+          cp $P/vision_bundle.cjs $T/vision_bundle.js
+          cp $P/wasm/vision_wasm_internal.* $P/wasm/vision_wasm_nosimd_internal.* $T/wasm/
+          curl -fsSL --retry 3 -o $T/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 
       - name: Preparar o projeto Android
         run: |
