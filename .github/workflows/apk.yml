@@ -1,18 +1,21 @@
 name: Gerar APK
 on: [push, workflow_dispatch]
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Abrir o zip do StarkHud
-        run: |
-          zip=$(ls StarkHud*.zip | sort -V | tail -n 1)
-          unzip -o "$zip" -d starkhud
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.9" }
-      - run: gradle -p starkhud assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with: { name: StarkHud-apk, path: starkhud/app/build/outputs/apk/debug/app-debug.apk }
+      - uses: actions/checkout@v5
+      - run: unzip -o gojo.zip
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - run: curl -fL --create-dirs -o app/src/main/assets/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v6
+        with:
+          name: gojo-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
