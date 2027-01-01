@@ -1,52 +1,26 @@
-name: Compilar APK
-
+name: Gerar APK
 on:
   push:
   workflow_dispatch:
-
 jobs:
   apk:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
-      # Serve com os arquivos do projeto no repositório OU só com o .zip do projeto
-      - name: Localizar o projeto
-        id: projeto
-        shell: bash
-        run: |
-          # "|| true": não achar nada ainda não é erro (o shell do GitHub pararia aqui)
-          find_project() { grep -rlI "AirStringsNative" --include=settings.gradle . | head -n1 || true; }
-          found="$(find_project)"
-          if [ -z "$found" ]; then
-            for zip in *.zip; do
-              if [ -f "$zip" ] && unzip -Z1 "$zip" | grep 'settings.gradle$' > /dev/null; then
-                unzip -q -o "$zip" -d descompactado
-              fi
-            done
-            found="$(find_project)"
-          fi
-          if [ -z "$found" ]; then
-            echo "::error::Não achei o projeto. Envie o zip do projeto (ou os arquivos dele) para o repositório."
-            exit 1
-          fi
-          echo "dir=$(dirname "$found")" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@v5
+      - run: unzip -o portal.zip
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Compilar o APK (release, otimizado)
-        working-directory: ${{ steps.projeto.outputs.dir }}
-        run: sh gradlew :app:assembleRelease --no-daemon --stacktrace
-
-      - name: Separar o APK
-        run: cp "${{ steps.projeto.outputs.dir }}/app/build/outputs/apk/release/app-release.apk" AIR-STRINGS.apk
-
-      - uses: actions/upload-artifact@v7
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          path: AIR-STRINGS.apk
-          archive: false
-          if-no-files-found: error
+          gradle-version: "8.9"
+      - name: Baixar o modelo das mãos
+        run: |
+          mkdir -p portal/app/src/main/assets
+          curl -fL -o portal/app/src/main/assets/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+      - run: gradle -p portal assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PortalFiltros-APK
+          path: portal/app/build/outputs/apk/debug/app-debug.apk
