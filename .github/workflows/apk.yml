@@ -1,62 +1,20 @@
-name: APK com controle pelas maos
-
-on: workflow_dispatch
-
+name: Gerar APK
+on: [push, workflow_dispatch]
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-
     steps:
-      - uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Extrair o projeto
-        run: |
-          for z in opentmusic*.zip; do
-            if [ -f "$z" ]; then unzip -q -o "$z"; fi
-          done
-          test -f gradlew || { echo "Projeto nao encontrado na raiz do repositorio"; exit 1; }
-
-      - name: Corrigir o build.gradle.kts
-        run: |
-          f=androidApp/build.gradle.kts
-          sed -i 's/java\.net\.URI(url)/URI(url)/' "$f"
-          sed -i '/multiDexEnabled = true/d' "$f"
-          sed -i '1i import java.net.URI' "$f"
-
+      - uses: actions/checkout@v4
+      - run: if [ -f maos3d.zip ]; then unzip -o maos3d.zip -x '.github/*'; fi
       - uses: actions/setup-java@v4
-        with:
-          java-version: 21
-          distribution: microsoft
-          cache: gradle
-
-      - name: Regras do R8 para o MediaPipe
-        run: |
-          cat >> androidApp/proguard-rules.pro <<'EOF'
-
-          -keep class com.google.mediapipe.** { *; }
-          -keep class com.google.common.flogger.** { *; }
-          -dontwarn com.google.mediapipe.**
-          -dontwarn com.google.auto.value.**
-          -dontwarn autovalue.shaded.**
-          -dontwarn javax.annotation.processing.**
-          -dontwarn javax.lang.model.**
-          EOF
-
-      - name: Gerar lista de bibliotecas
-        run: |
-          chmod +x gradlew
-          ./gradlew exportLibraryDefinitions --no-configuration-cache
-
-      - name: Compilar APK
-        run: ./gradlew androidApp:assembleRelease --no-configuration-cache --stacktrace
-
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: |
+          mkdir -p app/src/main/assets
+          curl -fL -o app/src/main/assets/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+      - run: gradle assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: app-maos
-          if-no-files-found: error
-          path: |
-            androidApp/build/outputs/apk/release/*arm64-v8a*.apk
-            androidApp/build/outputs/apk/release/*universal*.apk
+          name: maos3d-apk
+          path: app/build/outputs/apk/release/*.apk
