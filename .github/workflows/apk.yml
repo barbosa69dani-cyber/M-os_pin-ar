@@ -1,51 +1,55 @@
-name: Gerar APK
+name: APK com controle pelas maos
 
-on:
-  push:
-  workflow_dispatch:
+on: workflow_dispatch
 
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 90
 
-      - name: Localizar o projeto
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Extrair o projeto
         run: |
-          achar() { find . -name 'settings.gradle.kts' -printf '%h\n' | head -n 1; }
-          DIR="$(achar)"
-          if [ -z "$DIR" ]; then
-            for z in *.zip; do unzip -oq "$z"; done
-            DIR="$(achar)"
-          fi
-          test -n "$DIR" || { echo "settings.gradle.kts não encontrado"; exit 1; }
-          echo "PROJETO=$DIR" >> "$GITHUB_ENV"
+          for z in opentmusic*.zip; do
+            if [ -f "$z" ]; then unzip -q -o "$z"; fi
+          done
+          test -f gradlew || { echo "Projeto nao encontrado na raiz do repositorio"; exit 1; }
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          java-version: 21
+          distribution: microsoft
+          cache: gradle
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      - name: Baixar modelos do MediaPipe
+      - name: Regras do R8 para o MediaPipe
         run: |
-          BASE=https://storage.googleapis.com/mediapipe-models
-          DEST="$PROJETO/app/src/main/assets"
-          mkdir -p "$DEST"
-          curl -fL --retry 3 -o "$DEST/pose_landmarker_full.task" \
-            "$BASE/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
-          curl -fL --retry 3 -o "$DEST/hand_landmarker.task" \
-            "$BASE/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+          cat >> androidApp/proguard-rules.pro <<'EOF'
+
+          -keep class com.google.mediapipe.** { *; }
+          -keep class com.google.common.flogger.** { *; }
+          -dontwarn com.google.mediapipe.**
+          -dontwarn com.google.auto.value.**
+          -dontwarn autovalue.shaded.**
+          -dontwarn javax.annotation.processing.**
+          -dontwarn javax.lang.model.**
+          EOF
+
+      - name: Gerar lista de bibliotecas
+        run: |
+          chmod +x gradlew
+          ./gradlew exportLibraryDefinitions --no-configuration-cache
 
       - name: Compilar APK
-        run: gradle -p "$PROJETO" :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew androidApp:assembleRelease --no-configuration-cache --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
-          name: VirarPersonagem-apk
-          path: ${{ env.PROJETO }}/app/build/outputs/apk/debug/app-debug.apk
+          name: app-maos
           if-no-files-found: error
+          path: |
+            androidApp/build/outputs/apk/release/*arm64-v8a*.apk
+            androidApp/build/outputs/apk/release/*universal*.apk
