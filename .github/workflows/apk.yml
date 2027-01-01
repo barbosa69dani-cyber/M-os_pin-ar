@@ -1,29 +1,15 @@
 name: Gerar APK
 on: [push, workflow_dispatch]
-permissions:
-  contents: write
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: if [ -f maos3d.zip ]; then unzip -o maos3d.zip -x '.github/*'; fi
+      - run: unzip -o *.zip
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - run: |
-          mkdir -p app/src/main/assets
-          curl -fL -o app/src/main/assets/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
-      - run: gradle assembleRelease --no-daemon
-      - run: cp app/build/outputs/apk/release/app-release.apk maos3d.apk
+        with: { gradle-version: "8.9" }
+      - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
-        with:
-          name: maos3d-apk
-          path: maos3d.apk
-      - run: |
-          TAG="v${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create "$TAG" maos3d.apk --target "$GITHUB_SHA" --title "Mãos 3D $TAG" --notes "APK pronto para instalar"
-          echo "## [BAIXAR maos3d.apk]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/maos3d.apk)" >> "$GITHUB_STEP_SUMMARY"
-        env:
-          GH_TOKEN: ${{ github.token }}
+        with: { name: StarkHud-apk, path: app/build/outputs/apk/debug/app-debug.apk }
