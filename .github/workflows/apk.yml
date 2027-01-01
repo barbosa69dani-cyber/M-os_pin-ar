@@ -1,26 +1,51 @@
 name: Gerar APK
+
 on:
   push:
   workflow_dispatch:
+
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - run: unzip -o personagem.zip
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+
+      - name: Localizar o projeto
+        run: |
+          achar() { find . -name 'settings.gradle.kts' -printf '%h\n' | head -n 1; }
+          DIR="$(achar)"
+          if [ -z "$DIR" ]; then
+            for z in *.zip; do unzip -oq "$z"; done
+            DIR="$(achar)"
+          fi
+          test -n "$DIR" || { echo "settings.gradle.kts não encontrado"; exit 1; }
+          echo "PROJETO=$DIR" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
-      - name: Baixar o modelo de corpo
+          gradle-version: '8.11.1'
+
+      - name: Baixar modelos do MediaPipe
         run: |
-          mkdir -p personagem/app/src/main/assets
-          curl -fL -o personagem/app/src/main/assets/pose_landmarker_full.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
-      - run: gradle -p personagem assembleDebug --no-daemon
+          BASE=https://storage.googleapis.com/mediapipe-models
+          DEST="$PROJETO/app/src/main/assets"
+          mkdir -p "$DEST"
+          curl -fL --retry 3 -o "$DEST/pose_landmarker_full.task" \
+            "$BASE/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
+          curl -fL --retry 3 -o "$DEST/hand_landmarker.task" \
+            "$BASE/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+
+      - name: Compilar APK
+        run: gradle -p "$PROJETO" :app:assembleDebug --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Personagem-APK
-          path: personagem/app/build/outputs/apk/debug/app-debug.apk
+          name: VirarPersonagem-apk
+          path: ${{ env.PROJETO }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
