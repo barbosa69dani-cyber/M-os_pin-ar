@@ -19,6 +19,13 @@ jobs:
           done
           test -f gradlew || { echo "Projeto nao encontrado na raiz do repositorio"; exit 1; }
 
+      - name: Corrigir o build.gradle.kts
+        run: |
+          f=androidApp/build.gradle.kts
+          sed -i 's/java\.net\.URI(url)/URI(url)/' "$f"
+          sed -i '/multiDexEnabled = true/d' "$f"
+          sed -i '1i import java.net.URI' "$f"
+
       - uses: actions/setup-java@v4
         with:
           java-version: 21
